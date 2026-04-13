@@ -29,10 +29,24 @@ public class SUB_Roller extends SubsystemBase {
     private void configureMotors(){
         //Creates config for motors
         TalonFXConfiguration talonConfig = new TalonFXConfiguration(); //Creates new TalonFX Config
-        talonConfig.CurrentLimits.SupplyCurrentLimitEnable = true; //enables supply current limit which is how much goes to motor controller
-        talonConfig.CurrentLimits.SupplyCurrentLimit = 63; //Sets high supply current limit in amps
-        talonConfig.CurrentLimits.SupplyCurrentLowerLimit = 50; //Sets low supply current limit in amps
-        talonConfig.CurrentLimits.SupplyCurrentLowerTime = 1.2; //Sets how long current has to be above limit before it is considered a fault in seconds
+        // Roller Kraken targets:
+        // - Stator: 50-60A
+        // - Supply: 45-50A
+        // - Lower: 30-35A
+        // - Ramp: 0.2-0.4s
+        // Start in the middle so the roller still bites notes quickly without pulling hard sustained current.
+        talonConfig.CurrentLimits.StatorCurrentLimitEnable = true;
+        talonConfig.CurrentLimits.StatorCurrentLimit = 55;
+        talonConfig.CurrentLimits.SupplyCurrentLimitEnable = true; // Battery-side protection
+        talonConfig.CurrentLimits.SupplyCurrentLimit = 48;
+        talonConfig.CurrentLimits.SupplyCurrentLowerLimit = 32;
+        talonConfig.CurrentLimits.SupplyCurrentLowerTime = 1.0;
+        // Small ramps reduce inrush current while keeping intake response fast.
+        talonConfig.OpenLoopRamps.VoltageOpenLoopRampPeriod = 0.2;
+        talonConfig.OpenLoopRamps.DutyCycleOpenLoopRampPeriod = 0.2;
+        talonConfig.ClosedLoopRamps.VoltageClosedLoopRampPeriod = 0.2;
+        talonConfig.ClosedLoopRamps.DutyCycleClosedLoopRampPeriod = 0.2;
+        talonConfig.ClosedLoopRamps.TorqueClosedLoopRampPeriod = 0.2;
         talonConfig.MotorOutput.Inverted = InvertedValue.CounterClockwise_Positive; // Makes it so positive values make the motor spin CC
         roller.getConfigurator().apply(talonConfig); //Applies Config to the intake roller
     }

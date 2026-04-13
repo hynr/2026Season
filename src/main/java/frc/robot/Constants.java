@@ -60,7 +60,9 @@ public final class Constants {
                 // It couldn't reach 209 so Mr Lange said to change it to 202 but we need a better system
                 public static final double kARM_BOTTOM_SETPOINT = -202; // Degrees 
                 public static final double kARM_TOP_SETPOINT = 0; // Degrees
-                public static final double kARM_FAULT_AMPS = 30; // Amps
+                // Keep this above the normal smart current limit so "fault current" still means
+                // "we hit the stop hard" instead of "we reached the normal current cap."
+                public static final double kARM_FAULT_AMPS = 38; // Amps
         }
         
         public static final class Index {

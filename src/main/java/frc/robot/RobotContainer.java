@@ -58,7 +58,6 @@ import edu.wpi.first.wpilibj2.command.button.Trigger;
 import frc.robot.Constants.Field;
 import frc.robot.Constants.LEDs;
 import frc.robot.Constants.Operator;
-import frc.robot.commands.CMD_AimBot;
 import frc.robot.commands.CMD_AimBotAuto;
 import frc.robot.commands.CMD_AimBotSpecialLock;
 import frc.robot.commands.CMD_PredictiveAim;
@@ -121,11 +120,16 @@ public class RobotContainer {
         private boolean fieldRelative = true;
         private Command trenchAlign = Commands.none();
         private boolean trenchAligning = false;
-        private int periodicCounter = 0;
-        private final double slowAlertLogTime = 50*.5;
-        private final double highAlertLogTime = 5;
+        // Separate counters keep slow and high rate logs independent.
+        // The old single counter could reset before the high-rate logs ever fired.
+        private int slowLogCounter = 0;
+        private int highLogCounter = 0;
+        private static final int kSlowAlertLogCycles = 25; // ~0.5 s at 20 ms
+        private static final int kHighAlertLogCycles = 5;  // ~0.1 s at 20 ms
         public static boolean highShouldAlert = false;
         public static boolean slowShouldAlert = false;
+        private final SwerveRequest.RobotCentric agitationDrive = new SwerveRequest.RobotCentric()
+                        .withDriveRequestType(DriveRequestType.Velocity);
 
         // xBox Controllers for driver input
         private final CommandXboxController Driver1 = new CommandXboxController(Operator.kDriver1ControllerPort);
@@ -210,7 +214,10 @@ public class RobotContainer {
                                 )
                 );
 
-                NamedCommands.registerCommand("DeployIntakeEncoder", Commands.none());
+                NamedCommands.registerCommand("DeployIntakeEncoder",
+                                // Restore the old auton expectation: this named command should actually
+                                // drive the arm down and finish once the intake is planted.
+                                Commands.run(() -> arm.intakeArmDown(), arm).until(() -> arm.isArmDownReached()));
 
                 // Shooter and Indexer
                 NamedCommands.registerCommand("ManualShoot", Commands.sequence(
@@ -427,17 +434,19 @@ public class RobotContainer {
         }
 
         public void robotPeriodic() {
-                periodicCounter++;
-                if (periodicCounter >= slowAlertLogTime) {
+                slowLogCounter++;
+                highLogCounter++;
+
+                if (slowLogCounter >= kSlowAlertLogCycles) {
                         slowShouldAlert = true;
-                        periodicCounter = 0;
+                        slowLogCounter = 0;
                 }
                 else {
                         slowShouldAlert = false;
                 }
-                if (periodicCounter >= highAlertLogTime) {
+                if (highLogCounter >= kHighAlertLogCycles) {
                         highShouldAlert = true;
-                        periodicCounter = 0;
+                        highLogCounter = 0;
                 }
                 else {
                         highShouldAlert = false;
@@ -625,7 +634,8 @@ public class RobotContainer {
                         Driver1.getHID().setRumble(RumbleType.kLeftRumble, 0);
                         Driver2.getHID().setRumble(RumbleType.kLeftRumble, 0);
                 }
-                if (shooter.atDesiredRPM() && CMD_AimBot.isThetaErrorCorrect && CMD_AimBot.isRunning()) {
+                // Drive controller rumble should reflect whichever aiming mode is actually active.
+                if (shooter.atDesiredRPM() && isAnyAimCommandReady()) {
                         Driver1.getHID().setRumble(RumbleType.kRightRumble, 1);
                         Driver2.getHID().setRumble(RumbleType.kRightRumble, 1);
                 } else {
@@ -725,10 +735,12 @@ public class RobotContainer {
         }
 
         private Command getShakeyCommand () {
-                
+                // Agitation now uses the drivetrain too: small side-to-side wheel wiggles help settle
+                // the note into the roller/index path without large translation on the field.
                 Command c = new ParallelCommandGroup(
                                 new InstantCommand(()->{isShaking=true;}),
                                 new RunCommand(()->roller.setVolts(Constants.Roller.kROLLER_MOTOR_VOLTAGE/4.0), roller),
+                                getDriveAgitationCommand(),
                                 new SequentialCommandGroup(
                                         new RunCommand(()->arm.setArm(.15), arm).withTimeout(.4),
                                         new RunCommand(()->arm.setArm(-.13), arm).withTimeout(.4)
@@ -738,14 +750,35 @@ public class RobotContainer {
         }
 
         private Command getCancellableShakeyCommand (BooleanSupplier condition) {
+                // Driver-triggered agitation runs alongside special lock aiming, so do not add a
+                // separate drivetrain shake here. The aiming command already owns the drivetrain.
                 Command c = new ParallelCommandGroup(
+                        new InstantCommand(()->{isShaking=true;}),
                         new RunCommand(()->roller.setVolts(Constants.Roller.kROLLER_MOTOR_VOLTAGE/4.0), roller),
                         new SequentialCommandGroup(
                                 Commands.either(new RunCommand(()->arm.setArm(0), arm).withTimeout(.4), new RunCommand(()->arm.setArm(.15), arm).withTimeout(.4), condition),
                                 Commands.either(new RunCommand(()->arm.setArm(0), arm).withTimeout(.4), new RunCommand(()->arm.setArm(-.13), arm).withTimeout(.4), condition)
                         ).repeatedly()
-                );
+                ).finallyDo(()->{isShaking=false;});
                 return c;
+        }
+
+        private Command getDriveAgitationCommand() {
+                return drivetrain.applyRequest(() -> {
+                        // Alternate left/right strafe every 0.2s to shake the chassis without
+                        // walking the robot much. Tune kAgitationVelocity if the wiggle is too weak/strong.
+                        final double kAgitationVelocity = 0.45;
+                        final double kAgitationPeriodSeconds = 0.2;
+                        boolean shakeRight = ((int) (Timer.getFPGATimestamp() / kAgitationPeriodSeconds)) % 2 == 0;
+                        double lateralVelocity = shakeRight ? kAgitationVelocity : -kAgitationVelocity;
+                        return agitationDrive.withVelocityX(0).withVelocityY(lateralVelocity).withRotationalRate(0);
+                });
+        }
+
+        private boolean isAnyAimCommandReady() {
+                return CMD_AimBot.isReadyToShoot()
+                                || CMD_AimBotSpecialLock.isReadyToShoot()
+                                || CMD_PredictiveAim.isReadyToShoot();
         }
 
 }

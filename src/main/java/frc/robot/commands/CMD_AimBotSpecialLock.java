@@ -231,6 +231,7 @@ public class CMD_AimBotSpecialLock extends RunCommand {
   @Override
   public void end(boolean interrupted) {
     running = false;
+    isThetaErrorCorrect = false;
     
   }
 
@@ -241,5 +242,9 @@ public class CMD_AimBotSpecialLock extends RunCommand {
 
   public static boolean isRunning () {
     return running;
+  }
+
+  public static boolean isReadyToShoot() {
+    return running && isThetaErrorCorrect;
   }
 }

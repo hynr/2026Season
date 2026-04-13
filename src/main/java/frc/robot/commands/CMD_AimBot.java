@@ -190,6 +190,7 @@ public class CMD_AimBot extends RunCommand {
   @Override
   public void end(boolean interrupted) {
     running = false;
+    isThetaErrorCorrect = false;
   }
 
   @Override
@@ -199,5 +200,9 @@ public class CMD_AimBot extends RunCommand {
 
   public static boolean isRunning () {
     return running;
+  }
+
+  public static boolean isReadyToShoot() {
+    return running && isThetaErrorCorrect;
   }
 }

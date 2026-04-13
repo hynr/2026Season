@@ -60,16 +60,24 @@ public class SUB_Shooter extends SubsystemBase {
 
     // Configures the motors
     private void configFlywheel() {
-        
-        shooterConfig.CurrentLimits.SupplyCurrentLimitEnable = true; //Enables supply current limit
-        shooterConfig.CurrentLimits.SupplyCurrentLimit = 60; //sets supply current limit to 40 amps
-        shooterConfig.CurrentLimits.SupplyCurrentLowerLimit = 45; //sets supply current lower limit to 20 amps
-        shooterConfig.CurrentLimits.SupplyCurrentLowerTime = 0.3; //sets how long current has to be above limit before it is considered a fault in seconds
+        // Shooter Kraken targets:
+        // - Stator: 70-80A
+        // - Supply: 45-50A
+        // - Lower: 35-40A
+        // - Ramp: 0.2-0.35s
+        // Start with a moderate stator cap and tighter battery-side limits to soften spin-up.
+        shooterConfig.CurrentLimits.StatorCurrentLimitEnable = true;
+        shooterConfig.CurrentLimits.StatorCurrentLimit = 75;
+        shooterConfig.CurrentLimits.SupplyCurrentLimitEnable = true; // Enables supply current limit
+        shooterConfig.CurrentLimits.SupplyCurrentLimit = 50;
+        shooterConfig.CurrentLimits.SupplyCurrentLowerLimit = 35;
+        shooterConfig.CurrentLimits.SupplyCurrentLowerTime = 0.35;
         shooterConfig.MotorOutput.NeutralMode = NeutralModeValue.Coast; //Sets flywheel to coast when not running (wont immediatly stop)
         shooterConfig.MotorOutput.Inverted = InvertedValue.CounterClockwise_Positive; //Positive motor will make motor spin clockwise
-        shooterConfig.ClosedLoopRamps.VoltageClosedLoopRampPeriod = 1.0/10.0;
-        shooterConfig.ClosedLoopRamps.DutyCycleClosedLoopRampPeriod = 1.0/10.0;
-        shooterConfig.ClosedLoopRamps.TorqueClosedLoopRampPeriod = 1.0/10.0;
+        // Increase ramp time to reduce current spikes during spin-up and recovery after shots.
+        shooterConfig.ClosedLoopRamps.VoltageClosedLoopRampPeriod = 0.25;
+        shooterConfig.ClosedLoopRamps.DutyCycleClosedLoopRampPeriod = 0.25;
+        shooterConfig.ClosedLoopRamps.TorqueClosedLoopRampPeriod = 0.25;
         //Sets PID values
         shooterConfig.Slot0.kS = Constants.Shooter.kSHOOTER_FLYWHEEL_kS;
         shooterConfig.Slot0.kV = Constants.Shooter.kSHOOTER_FLYWHEEL_kV; // The rpm in the docs means the target rpm we want to reach on average, not that we should multiply the rpm in code. Wtih our previous code we would have tripped the breaker if it had worked...

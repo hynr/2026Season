@@ -69,7 +69,9 @@ public class CMD_PredictiveAim extends RunCommand {
   );
   
   public static boolean isThetaErrorCorrect = false;
-  private double MaxSpeed = 2.0 * TunerConstants.kSpeedAt12Volts.in(MetersPerSecond) * 0.10; // Limit max speed to 30% for better control while aiming
+  // Keep predictive aiming slow and controlled while tuning. If this feels too sluggish,
+  // raise in small steps: 10% -> 15% -> 20% before trying 30%.
+  private double MaxSpeed = 2.0 * TunerConstants.kSpeedAt12Volts.in(MetersPerSecond) * 0.10; // Limit max speed to 10% while aiming
   private double MaxAngularRate = RotationsPerSecond.of(1.0).in(RadiansPerSecond); 
   private final SwerveRequest.FieldCentric drive = new SwerveRequest.FieldCentric()
             .withDriveRequestType(DriveRequestType.OpenLoopVoltage).withCenterOfRotation(shooterOffset); 
@@ -205,6 +207,7 @@ public class CMD_PredictiveAim extends RunCommand {
   @Override
   public void end(boolean interrupted) {
     running = false;
+    isThetaErrorCorrect = false;
   }
 
   @Override
@@ -214,5 +217,9 @@ public class CMD_PredictiveAim extends RunCommand {
 
   public static boolean isRunning () {
     return running;
+  }
+
+  public static boolean isReadyToShoot() {
+    return running && isThetaErrorCorrect;
   }
 }

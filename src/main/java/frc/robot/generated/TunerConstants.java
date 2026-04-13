@@ -58,7 +58,11 @@ public class TunerConstants {
     private static final TalonFXConfiguration driveInitialConfigs = new TalonFXConfiguration()
     .withCurrentLimits(
             new CurrentLimitsConfigs()
-                .withStatorCurrentLimit(Amps.of(90)) //Calculated Slip Current
+                // Swerve drive Kraken targets:
+                // - Keep 90A stator
+                // - Keep 40A supply
+                // If brownouts still happen after mechanism tuning, lower supply a bit before touching stator.
+                .withStatorCurrentLimit(Amps.of(90)) // Calculated slip current
                 .withStatorCurrentLimitEnable(true)
                 .withSupplyCurrentLimit(Amps.of(40))
                 .withSupplyCurrentLimitEnable(true)
@@ -68,8 +72,10 @@ public class TunerConstants {
     private static final TalonFXConfiguration steerInitialConfigs = new TalonFXConfiguration()
         .withCurrentLimits(
             new CurrentLimitsConfigs()
-                // Swerve azimuth does not require much torque output, so we can set a relatively low
-                // stator current limit to help avoid brownouts without impacting performance.
+                // Swerve steer targets:
+                // - Keep 60A stator
+                // - Keep 25A supply
+                // Azimuth does not need much torque, so keep these conservative.
                 .withStatorCurrentLimit(Amps.of(60))
                 .withStatorCurrentLimitEnable(true)
                 .withSupplyCurrentLimit(Amps.of(25))

@@ -11,6 +11,13 @@ import frc.robot.Constants;
 import frc.robot.RobotContainer;
 
 public class SUB_Arm extends SubsystemBase {
+    private enum ArmMode {
+        IDLE,
+        MOVING_DOWN,
+        HOLDING_DOWN,
+        MOVING_UP
+    }
+
     // Initiliazes values and objects used in subsystem
     public static boolean extended;
     // Mr Lange said to increase pid from .001 to .01
@@ -22,6 +29,15 @@ public class SUB_Arm extends SubsystemBase {
     private int periodicCountFault = 0;
     private static SUB_Arm INSTANCE = null;
     private boolean intakeArmAndRollersUntil = false;
+    private ArmMode armMode = ArmMode.IDLE;
+    // Use the smallest hold output that keeps the arm planted on the note.
+    // If the arm still lifts during intake, increase the magnitude in small steps:
+    // -0.04 -> -0.05 -> -0.06.
+    private static final double kHoldDownOutput = -0.04;
+    // Enter hold mode once we are close to the bottom or see the arm load up there.
+    private static final double kDownDetectToleranceDeg = 4.0;
+    private static final double kDownCurrentDetectAmps = 20.0;
+
     public static SUB_Arm getInstance (){
         if (INSTANCE == null) {
             INSTANCE = new SUB_Arm();
@@ -41,12 +57,14 @@ public class SUB_Arm extends SubsystemBase {
         SparkMaxConfig config = new SparkMaxConfig();
         config.encoder.positionConversionFactor(360.0 / 23); // Converts rotations to degrees, Thrifty bot cycloial gearbox 23:1
         config.encoder.velocityConversionFactor((360.0 / 23) / 60.0); // Converts RPM to deg/sec
-        config.smartCurrentLimit(35); //Sets stall limit for motor in amps
+        // Arm Sparks: 30-35A is a good target range. Start at 30A to reduce brownout risk.
+        // If the arm struggles to recover upward, raise carefully toward 35A.
+        config.smartCurrentLimit(30); // Sets stall limit for motor in amps
         config.inverted(true); //Inverts motor
         arm.configure(config, SparkMax.ResetMode.kResetSafeParameters, SparkMax.PersistMode.kPersistParameters); //Sets persist parameters
         SparkMaxConfig followerConfig = new SparkMaxConfig(); //Creates follower spark max config
         followerConfig.follow(arm, true); // Makes follower opposite compared to leader
-        followerConfig.smartCurrentLimit(35);//Sets stall limit for motor in amps
+        followerConfig.smartCurrentLimit(30); // Match leader current limit
         armFollower.configure(followerConfig, SparkMax.ResetMode.kResetSafeParameters, SparkMax.PersistMode.kPersistParameters);  //Sets persist parameters
     }
 
@@ -75,6 +93,7 @@ public class SUB_Arm extends SubsystemBase {
 
     //sets arm to speed put in method
     public void setArm(double speed) {
+        armMode = ArmMode.IDLE;
         if (arm.getOutputCurrent() > Constants.Arm.kARM_FAULT_AMPS) {
             periodicCountFault+=2;
         }
@@ -116,6 +135,7 @@ public class SUB_Arm extends SubsystemBase {
 
     //sets arm to speed put in method
     public void setArmSlick(double speed) {
+        armMode = ArmMode.IDLE;
         if (arm.getOutputCurrent() > Constants.Arm.kARM_FAULT_AMPS) {
             periodicCountFault+=2;
         }
@@ -143,16 +163,44 @@ public class SUB_Arm extends SubsystemBase {
         return extended;
     }
 
+    private boolean shouldEnterHoldDown() {
+        boolean nearBottom = Math.abs(arm.getEncoder().getPosition() - Constants.Arm.kARM_BOTTOM_SETPOINT)
+                < kDownDetectToleranceDeg;
+        boolean loadedAtBottom = arm.getOutputCurrent() > kDownCurrentDetectAmps;
+        return nearBottom || loadedAtBottom;
+    }
+
     //Makes arm go down based on PID
     public void intakeArmDown() {
-        setArmSlick(controller.calculate(arm.getEncoder().getPosition(), Constants.Arm.kARM_BOTTOM_SETPOINT)); 
+        // Two-stage intake arm control:
+        // 1. Drive down normally until the arm reaches the floor/stop.
+        // 2. Switch to a tiny hold output so we keep the arm down without burning 30A.
+        if (armMode != ArmMode.HOLDING_DOWN) {
+            armMode = ArmMode.MOVING_DOWN;
+        }
+
+        if (armMode == ArmMode.MOVING_DOWN) {
+            double output = controller.calculate(arm.getEncoder().getPosition(), Constants.Arm.kARM_BOTTOM_SETPOINT);
+            setArmSlick(output);
+            armMode = ArmMode.MOVING_DOWN;
+
+            if (shouldEnterHoldDown()) {
+                stickUp = false;
+                stickDown = true;
+                armMode = ArmMode.HOLDING_DOWN;
+            }
+        } else if (armMode == ArmMode.HOLDING_DOWN) {
+            arm.set(kHoldDownOutput);
+        }
     }
     public void intakeArmTest() {
+        armMode = ArmMode.IDLE;
         arm.set(-.6);
     }
 
     //Makes arm go up based on PID
     public void intakeArmUp() {
+        armMode = ArmMode.MOVING_UP;
         setArm(controller.calculate(arm.getEncoder().getPosition(), Constants.Arm.kARM_TOP_SETPOINT)); 
     }
 
